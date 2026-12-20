@@ -80,6 +80,7 @@
     <div class="video-wrap"><div id="player"></div></div>
     <div class="progress"><div id="vid-prog"></div></div>
     <div id="vid-status" class="status mut">Кўрилди: 0%</div>
+    <button type="button" id="start-test-btn" class="hidden" style="margin-top:14px">Тестни бошлаш</button>
   </section>
 
   <!-- 3. Тест -->
@@ -219,6 +220,12 @@
 
   // ---------- 2-қадам: видео ----------
   var videoReady = false;
+  var LOCK = C.VIDEO.requireWatch !== false; // false бўлса: видео охиригача кўриш мажбурий эмас
+  $("start-test-btn").addEventListener("click", function () {
+    if (S.step !== "video") return;
+    S.step = "test"; save(); render();
+    $("step-test").scrollIntoView({ behavior: "smooth" });
+  });
   function setVidProgress(p) {
     p = Math.min(100, Math.max(0, p));
     $("vid-prog").style.width = p + "%";
@@ -249,7 +256,7 @@
             if (S.videoMax > 5) player.seekTo(S.videoMax - 2, true);
             setInterval(function () {
               var t = player.getCurrentTime() || 0, d = player.getDuration() || 0;
-              if (t > S.videoMax + 2) { player.seekTo(S.videoMax, true); return; }
+              if (LOCK && t > S.videoMax + 2) { player.seekTo(S.videoMax, true); return; }
               if (t > S.videoMax) { S.videoMax = t; save(); }
               if (d) setVidProgress(S.videoMax / d * 100);
             }, 500);
@@ -257,7 +264,7 @@
           onStateChange: function (ev) {
             if (ev.data === YT.PlayerState.ENDED) {
               var d = player.getDuration();
-              if (S.videoMax >= d - 3) videoDone(); else player.seekTo(S.videoMax, true);
+              if (!LOCK || S.videoMax >= d - 3) videoDone(); else player.seekTo(S.videoMax, true);
             }
           }
         }
@@ -275,13 +282,13 @@
     v.addEventListener("loadedmetadata", function () { if (S.videoMax > 5) v.currentTime = S.videoMax - 2; });
     v.addEventListener("timeupdate", function () {
       if (v.seeking) return;
-      if (v.currentTime > S.videoMax + 2) { v.currentTime = S.videoMax; return; }
+      if (LOCK && v.currentTime > S.videoMax + 2) { v.currentTime = S.videoMax; return; }
       if (v.currentTime > S.videoMax) { S.videoMax = v.currentTime; save(); }
       if (v.duration) setVidProgress(S.videoMax / v.duration * 100);
     });
-    v.addEventListener("seeking", function () { if (v.currentTime > S.videoMax + 2) v.currentTime = S.videoMax; });
+    v.addEventListener("seeking", function () { if (LOCK && v.currentTime > S.videoMax + 2) v.currentTime = S.videoMax; });
     v.addEventListener("ratechange", function () { if (v.playbackRate > 1) v.playbackRate = 1; });
-    v.addEventListener("ended", function () { if (S.videoMax >= v.duration - 3) videoDone(); });
+    v.addEventListener("ended", function () { if (!LOCK || S.videoMax >= v.duration - 3) videoDone(); });
   }
 
   // ---------- 3-қадам: тест ----------
@@ -384,6 +391,7 @@
     if (st === "video" || st === "test") {
       buildTest();
       if (C.VIDEO.enabled) { initVideo(); if (st === "test") setVidProgress(100); }
+      $("start-test-btn").classList.toggle("hidden", !(C.VIDEO.enabled && !LOCK && st === "video"));
       setLocked(st === "video");
       if (st === "test") startTimer();
     }
