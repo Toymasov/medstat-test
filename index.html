@@ -39,6 +39,12 @@
   .opt input { width:auto; margin-top:4px; }
   .ltr { font-weight:600; }
   .q.missing .qt { color:var(--err); }
+  .nav { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+  .nav button.sec { background:#fff; color:var(--pri); border:1px solid var(--pri); }
+  .nav button.sec:hover:not(:disabled) { background:#e8f2ee; }
+  .nav button.sec:disabled { background:#fff; color:#9fb3ac; border-color:#c9d6d1; }
+  .nav .sp { flex:1; }
+  #qcount { font-weight:600; margin:0 0 6px; }
   .timer { position:sticky; top:0; z-index:5; background:var(--txt); color:#fff; padding:8px 16px; text-align:center; font-weight:600; }
   .result-big { font-size:2.2rem; font-weight:800; color:var(--pri); }
   .fail { color:var(--err); }
@@ -86,11 +92,18 @@
   <!-- 3. Тест -->
   <section id="step-test" class="card hidden">
     <h2>3. Тест саволлари</h2>
-    <p class="mut">Ҳар бир савол учун битта тўғри жавобни белгиланг. Ҳар бир саволга 1 дақиқадан вақт берилади (жами 20 дақиқа); вақт тест очилгандан бошлаб ҳисобланади. Барча саволларга жавоб берилгандан кейин юбориш мумкин.</p>
+    <p class="mut">Ҳар бир савол учун битта тўғри жавобни белгиланг. Ҳар бир саволга 1 дақиқадан вақт берилади (жами 20 дақиқа); вақт тест очилгандан бошлаб ҳисобланади. Саволлар биттадан чиқади: жавобни белгилаб «Кейингиси» тугмасини босинг. Билмаган саволни «Ўтказиб юбориш» билан ўтказиб юборишингиз мумкин. Охирида «Тугатиш» тугмасини босганингизда, жавоб берилмаган саволларга қайтарилади.</p>
+    <p id="qcount" class="mut"></p>
     <form id="test-form"></form>
     <div id="test-err" class="err"></div>
     <p id="answered" class="mut"></p>
-    <button id="submit-btn" disabled>Юбориш</button>
+    <div class="nav">
+      <button type="button" id="prev-btn" class="sec">← Олдинги</button>
+      <span class="sp"></span>
+      <button type="button" id="skip-btn" class="sec">Ўтказиб юбориш</button>
+      <button type="button" id="next-btn">Кейингиси →</button>
+      <button type="button" id="submit-btn" class="hidden">Тугатиш</button>
+    </div>
   </section>
 
   <!-- 4. Натижа -->
@@ -306,24 +319,46 @@
         var lab = document.createElement("label"); lab.className = "opt";
         var inp = document.createElement("input"); inp.type = "radio"; inp.name = "q" + item.n; inp.value = orig;
         if (S.answers[item.n] === orig) inp.checked = true;
-        inp.addEventListener("change", function () { S.answers[item.n] = orig; save(); div.classList.remove("missing"); updateCount(); });
+        inp.addEventListener("change", function () { S.answers[item.n] = orig; save(); div.classList.remove("missing"); $("test-err").textContent = ""; updateCount(); });
         var span = document.createElement("span"), l = document.createElement("b"); l.className = "ltr"; l.dataset.k = k;
         span.appendChild(l); span.appendChild(document.createTextNode(q.o[orig]));
         lab.appendChild(inp); lab.appendChild(span); div.appendChild(lab);
       });
       f.appendChild(div);
     });
-    updateCount(); applyLang($("test-form"));
+    updateCount(); applyLang($("test-form")); showQ(S.cur || 0);
   }
+  function qEls() { return $("test-form").querySelectorAll(".q"); }
+  function firstMissing() {
+    for (var i = 0; i < S.questions.length; i++) if (S.answers[S.questions[i].n] === undefined) return i;
+    return -1;
+  }
+  function showQ(i) {
+    var els = qEls(), tot = S.questions.length;
+    i = Math.max(0, Math.min(tot - 1, i)); S.cur = i; save();
+    Array.prototype.forEach.call(els, function (el, k) { el.classList.toggle("hidden", k !== i); });
+    var last = i === tot - 1;
+    $("qcount").textContent = tr("Савол ") + (i + 1) + " / " + tot;
+    $("prev-btn").disabled = i === 0 || S.step !== "test";
+    $("next-btn").classList.toggle("hidden", last);
+    $("skip-btn").classList.toggle("hidden", last);
+    $("submit-btn").classList.toggle("hidden", !last);
+    updateCount();
+  }
+  $("prev-btn").addEventListener("click", function () { $("test-err").textContent = ""; showQ((S.cur || 0) - 1); window.scrollTo(0, $("step-test").offsetTop); });
+  $("next-btn").addEventListener("click", function () { $("test-err").textContent = ""; showQ((S.cur || 0) + 1); window.scrollTo(0, $("step-test").offsetTop); });
+  $("skip-btn").addEventListener("click", function () { $("test-err").textContent = ""; showQ((S.cur || 0) + 1); window.scrollTo(0, $("step-test").offsetTop); });
   function updateCount() {
     var n = Object.keys(S.answers).length, tot = S.questions.length;
     $("answered").textContent = tr("Жавоб берилди: ") + n + " / " + tot;
-    $("submit-btn").disabled = (S.step !== "test") || n < tot;
+    $("submit-btn").disabled = (S.step !== "test");
+    $("skip-btn").disabled = (S.step !== "test");
+    $("next-btn").disabled = (S.step !== "test") || !S.questions[S.cur || 0] || S.answers[S.questions[S.cur || 0].n] === undefined;
   }
   function setLocked(locked) {
     $("step-test").classList.toggle("locked", locked);
     Array.prototype.forEach.call($("test-form").querySelectorAll("input"), function (i) { i.disabled = locked; });
-    updateCount();
+    updateCount(); $("prev-btn").disabled = locked || (S.cur || 0) === 0;
   }
   function startTimer() {
     if (!C.SECONDS_PER_QUESTION || timerId) return;
@@ -345,7 +380,8 @@
     var missing = S.questions.filter(function (q) { return S.answers[q.n] === undefined; });
     if (missing.length && !timeout) {
       missing.forEach(function (q) { $("q-" + q.n).classList.add("missing"); });
-      $("test-err").textContent = tr("Барча саволларга жавоб беринг."); return;
+      $("test-err").textContent = tr("Жавоб берилмаган саволлар сони: ") + missing.length + tr(". Улар қизил рангда белгиланди, биринчисига қайтарилдингиз.");
+      showQ(firstMissing()); window.scrollTo(0, $("step-test").offsetTop); return;
     }
     $("submit-btn").disabled = true; $("submit-btn").textContent = tr("Юборилмоқда..."); $("test-err").textContent = "";
     var payload = {
