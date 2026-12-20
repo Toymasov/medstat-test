@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тиббий статистика — тест</title>
+<style>
+  :root { --pri:#0b6e4f; --pri-d:#085a40; --bg:#f4f7f6; --card:#fff; --txt:#1d2a26; --mut:#5d6b66; --err:#c0392b; --line:#dfe6e3; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:var(--bg); color:var(--txt); line-height:1.5; }
+  header { background:var(--pri); color:#fff; padding:18px 16px; }
+  header h1 { margin:0 auto; max-width:820px; font-size:1.25rem; }
+  header p { margin:4px auto 0; max-width:820px; opacity:.85; font-size:.95rem; }
+  main { max-width:820px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  h2 { margin-top:0; font-size:1.15rem; }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  input, select { width:100%; padding:10px 12px; font-size:1rem; border:1px solid #bfcac6; border-radius:8px; background:#fff; }
+  button { background:var(--pri); color:#fff; border:0; border-radius:8px; padding:12px 22px; font-size:1rem; font-weight:600; cursor:pointer; }
+  button:hover:not(:disabled) { background:var(--pri-d); }
+  button:disabled { background:#9fb3ac; cursor:not-allowed; }
+  .hidden { display:none !important; }
+  .err { color:var(--err); margin-top:10px; }
+  .mut { color:var(--mut); font-size:.92rem; }
+  .video-wrap { position:relative; width:100%; aspect-ratio:16/9; background:#000; border-radius:8px; overflow:hidden; }
+  .video-wrap > div, .video-wrap iframe, .video-wrap video { position:absolute; inset:0; width:100%; height:100%; }
+  .progress { height:8px; background:var(--line); border-radius:4px; margin-top:10px; overflow:hidden; }
+  .progress > div { height:100%; width:0; background:var(--pri); transition:width .3s; }
+  .status { margin-top:8px; font-weight:600; }
+  .locked { position:relative; }
+  .is-lat .locked::after { content:"🔒 Test video oxirigacha koʻrilgandan keyin ochiladi"; }
+  .locked::after { content:"🔒 Тест видео охиригача кўрилгандан кейин очилади"; position:absolute; inset:0; background:rgba(244,247,246,.9); display:flex; align-items:flex-start; justify-content:center; padding-top:60px; font-weight:700; color:var(--mut); border-radius:12px; text-align:center; }
+  .q { border-top:1px solid var(--line); padding:16px 0; }
+  .q:first-of-type { border-top:0; }
+  .q .qt { font-weight:600; margin-bottom:8px; }
+  .q .mod { font-size:.8rem; color:var(--mut); }
+  .opt { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; border:1px solid var(--line); border-radius:8px; margin:6px 0; cursor:pointer; font-weight:400; }
+  .opt:hover { background:#f0f5f3; }
+  .opt input { width:auto; margin-top:4px; }
+  .ltr { font-weight:600; }
+  .q.missing .qt { color:var(--err); }
+  .timer { position:sticky; top:0; z-index:5; background:var(--txt); color:#fff; padding:8px 16px; text-align:center; font-weight:600; }
+  .result-big { font-size:2.2rem; font-weight:800; color:var(--pri); }
+  .fail { color:var(--err); }
+  .lang { max-width:820px; margin:10px auto 0; display:flex; gap:6px; }
+  .lang button { background:transparent; border:1px solid rgba(255,255,255,.6); padding:4px 12px; font-size:.85rem; }
+  .lang button.on { background:#fff; color:var(--pri); }
+</style>
+</head>
+<body>
+<div id="timer" class="timer hidden"></div>
+<header>
+  <h1>Аҳоли саломатлигини таҳлил қилишда тиббий статистика усулларини қўллаш</h1>
+  <p>Якуний тест: 100 та савол базасидан ҳар бир тингловчига 20 та тасодифий савол</p>
+  <div class="lang"><button type="button" data-lang="cyr">Кирилл</button><button type="button" data-lang="lat">Lotin</button></div>
+</header>
+<main>
+
+  <!-- 1. Рўйхатдан ўтиш -->
+  <section id="step-reg" class="card">
+    <h2>1. Шахсий маълумотлар</h2>
+    <form id="reg-form" novalidate>
+      <label for="f-name">Фамилия, исм, шарифи</label>
+      <input id="f-name" required autocomplete="name">
+      <label for="f-region">Ҳудуд</label>
+      <select id="f-region" required></select>
+      <label for="f-org">Тиббиёт муассасаси</label>
+      <input id="f-org" required>
+      <label for="f-pos">Лавозими</label>
+      <input id="f-pos" required>
+      <label for="f-phone">Телефон рақами</label>
+      <input id="f-phone" required inputmode="tel" placeholder="+998 90 123 45 67">
+      <p class="mut">Ҳар бир телефон рақами орқали тест фақат бир марта топширилади.</p>
+      <div id="reg-err" class="err"></div>
+      <button type="submit" id="reg-btn">Давом этиш</button>
+    </form>
+  </section>
+
+  <!-- 2. Видео -->
+  <section id="step-video" class="card hidden">
+    <h2>2. Видеодарсни кўринг</h2>
+    <p class="mut">Видеони охиригача кўринг. Олдинга ўтказиб юбориш имконсиз. Видео тугагач, тест автоматик очилади.</p>
+    <div class="video-wrap"><div id="player"></div></div>
+    <div class="progress"><div id="vid-prog"></div></div>
+    <div id="vid-status" class="status mut">Кўрилди: 0%</div>
+  </section>
+
+  <!-- 3. Тест -->
+  <section id="step-test" class="card hidden">
+    <h2>3. Тест саволлари</h2>
+    <p class="mut">Ҳар бир савол учун битта тўғри жавобни белгиланг. Ҳар бир саволга 1 дақиқадан вақт берилади (жами 20 дақиқа); вақт тест очилгандан бошлаб ҳисобланади. Барча саволларга жавоб берилгандан кейин юбориш мумкин.</p>
+    <form id="test-form"></form>
+    <div id="test-err" class="err"></div>
+    <p id="answered" class="mut"></p>
+    <button id="submit-btn" disabled>Юбориш</button>
+  </section>
+
+  <!-- 4. Натижа -->
+  <section id="step-result" class="card hidden"></section>
+</main>
+
+<script src="config.js"></script>
+<script src="questions.js"></script>
+<script>
+(function () {
+  "use strict";
+  var C = window.SURVEY_CONFIG, BANK = window.QUESTION_BANK;
+  var STORE = "medstat_test_v1";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- Кирилл / Лотин ----------
+  var LANG = localStorage.getItem(STORE + "_lang") || "cyr";
+  var MAP = { "а":"a","б":"b","в":"v","г":"g","д":"d","ж":"j","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n",
+    "о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"x","ч":"ch","ш":"sh","щ":"sh","ъ":"ʼ","ь":"","ы":"i",
+    "э":"e","ё":"yo","ю":"yu","я":"ya","ў":"oʻ","қ":"q","ғ":"gʻ","ҳ":"h" };
+  var VOW = "аеёиоуўэюяaeiou";
+  function lat(t) {
+    var out = "";
+    for (var i = 0; i < t.length; i++) {
+      var ch = t[i], lo = ch.toLowerCase(), up = ch !== lo, prev = (t[i - 1] || "").toLowerCase(), r;
+      if (lo === "е") r = (!prev || !/[а-яёўқғҳa-z]/.test(prev) || VOW.indexOf(prev) >= 0 || prev === "ъ" || prev === "ь") ? "ye" : "e";
+      else if (lo === "ц") r = (prev && VOW.indexOf(prev) >= 0) ? "ts" : "s";
+      else if (MAP.hasOwnProperty(lo)) r = MAP[lo];
+      else { out += ch; continue; }
+      if (up && r) {
+        var nx = t[i + 1] || "", allUp = nx && nx !== nx.toLowerCase();
+        r = allUp ? r.toUpperCase() : r.charAt(0).toUpperCase() + r.slice(1);
+      }
+      out += r;
+    }
+    return out;
+  }
+  function tr(t) { return LANG === "lat" ? lat(t) : t; }
+  var ORIG = new WeakMap();
+  function applyLang(root) {
+    var w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, null), n;
+    while ((n = w.nextNode())) {
+      if (n.parentNode.closest && n.parentNode.closest("script,style,.lang,.ltr")) continue;
+      if (!ORIG.has(n)) ORIG.set(n, n.nodeValue);
+      n.nodeValue = tr(ORIG.get(n));
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("[placeholder]"), function (el) {
+      if (!el.dataset.ph) el.dataset.ph = el.placeholder; el.placeholder = tr(el.dataset.ph);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".ltr"), function (el) {
+      el.textContent = (LANG === "lat" ? "ABCD" : "АБВГ").charAt(+el.dataset.k) + ") ";
+    });
+    document.title = tr("Тиббий статистика — тест");
+    Array.prototype.forEach.call(document.querySelectorAll(".lang button"), function (b) { b.classList.toggle("on", b.dataset.lang === LANG); });
+    document.body.classList.toggle("is-lat", LANG === "lat");
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".lang button"), function (b) {
+    b.addEventListener("click", function () { LANG = b.dataset.lang; localStorage.setItem(STORE + "_lang", LANG); applyLang(); });
+  });
+
+  // ---------- Ҳолат (саҳифа янгиланса ҳам сақланади) ----------
+  var S = load() || { step: "reg" };
+  function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
+  function save() { localStorage.setItem(STORE, JSON.stringify(S)); }
+
+  // ---------- Тасодифий танлаш ----------
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function pickQuestions() {
+    var picked = [];
+    if (C.PER_MODULE) {
+      Object.keys(C.PER_MODULE).forEach(function (m) {
+        var pool = BANK.questions.filter(function (q) { return q.m === +m; });
+        picked = picked.concat(shuffle(pool.slice()).slice(0, C.PER_MODULE[m]));
+      });
+    } else {
+      picked = shuffle(BANK.questions.slice()).slice(0, C.QUESTION_COUNT);
+    }
+    picked = shuffle(picked);
+    // ҳар бир савол учун вариантлар тартиби ҳам аралаштирилади
+    return picked.map(function (q) { return { n: q.n, order: C.SHUFFLE_OPTIONS ? shuffle([0, 1, 2, 3]) : [0, 1, 2, 3] }; });
+  }
+
+  // ---------- 1-қадам: рўйхатдан ўтиш ----------
+  C.REGIONS.forEach(function (r) { var o = document.createElement("option"); o.value = r; o.textContent = r; $("f-region").appendChild(o); });
+  $("f-region").insertAdjacentHTML("afterbegin", '<option value="" selected disabled>— танланг —</option>');
+
+  function normPhone(p) { var d = String(p).replace(/\D/g, ""); if (d.length === 9) d = "998" + d; return d; }
+
+  $("reg-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var u = {
+      name: $("f-name").value.trim(), region: $("f-region").value, org: $("f-org").value.trim(),
+      position: $("f-pos").value.trim(), phone: normPhone($("f-phone").value)
+    };
+    if (!u.name || !u.region || !u.org || !u.position) { $("reg-err").textContent = tr("Барча майдонларни тўлдиринг."); return; }
+    if (!/^998\d{9}$/.test(u.phone)) { $("reg-err").textContent = tr("Телефон рақамини тўғри киритинг (масалан, +998 90 123 45 67)."); return; }
+    $("reg-err").textContent = ""; $("reg-btn").disabled = true; $("reg-btn").textContent = tr("Текширилмоқда...");
+    checkPhone(u.phone).then(function (r) {
+      $("reg-btn").disabled = false; $("reg-btn").textContent = tr("Давом этиш");
+      if (r && r.taken) { $("reg-err").textContent = tr("Бу телефон рақами орқали тест аввал топширилган."); return; }
+      S = { step: C.VIDEO.enabled ? "video" : "test", user: u, questions: pickQuestions(), answers: {}, startedAt: new Date().toISOString(), videoMax: 0 };
+      save(); render();
+    });
+  });
+
+  function checkPhone(phone) {
+    if (!C.SCRIPT_URL) return Promise.resolve({ taken: false });
+    return fetch(C.SCRIPT_URL + "?action=check&phone=" + encodeURIComponent(phone))
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { taken: false }; }); // тармоқ хатосида тўхтатмаймиз, якуний текширув серверда
+  }
+
+  // ---------- 2-қадам: видео ----------
+  var videoReady = false;
+  function setVidProgress(p) {
+    p = Math.min(100, Math.max(0, p));
+    $("vid-prog").style.width = p + "%";
+    $("vid-status").textContent = tr("Кўрилди: ") + Math.floor(p) + "%";
+  }
+  function videoDone() {
+    if (S.step !== "video") return;
+    S.step = "test"; S.videoDoneAt = new Date().toISOString(); save();
+    $("vid-status").textContent = tr("✅ Видео тўлиқ кўрилди. Тест очилди.");
+    $("vid-prog").style.width = "100%";
+    render();
+    $("step-test").scrollIntoView({ behavior: "smooth" });
+  }
+
+  function initVideo() {
+    if (videoReady) return; videoReady = true;
+    if (C.VIDEO.type === "youtube") initYouTube(); else initMp4();
+  }
+
+  // YouTube: олдинга ўтказиш бўлса, энг узоқ кўрилган жойга қайтарилади
+  function initYouTube() {
+    window.onYouTubeIframeAPIReady = function () {
+      var player = new YT.Player("player", {
+        videoId: (LANG === "lat" && C.VIDEO.youtubeIdLat) ? C.VIDEO.youtubeIdLat : C.VIDEO.youtubeId,
+        playerVars: { rel: 0, modestbranding: 1, playsinline: 1, disablekb: 1 },
+        events: {
+          onReady: function () {
+            if (S.videoMax > 5) player.seekTo(S.videoMax - 2, true);
+            setInterval(function () {
+              var t = player.getCurrentTime() || 0, d = player.getDuration() || 0;
+              if (t > S.videoMax + 2) { player.seekTo(S.videoMax, true); return; }
+              if (t > S.videoMax) { S.videoMax = t; save(); }
+              if (d) setVidProgress(S.videoMax / d * 100);
+            }, 500);
+          },
+          onStateChange: function (ev) {
+            if (ev.data === YT.PlayerState.ENDED) {
+              var d = player.getDuration();
+              if (S.videoMax >= d - 3) videoDone(); else player.seekTo(S.videoMax, true);
+            }
+          }
+        }
+      });
+    };
+    var s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s);
+  }
+
+  // MP4 файл (масалан, GitHub'даги ёки Google Drive бўлмаган тўғридан-тўғри ҳавола)
+  function initMp4() {
+    var v = document.createElement("video");
+    v.src = (LANG === "lat" && C.VIDEO.mp4UrlLat) ? C.VIDEO.mp4UrlLat : C.VIDEO.mp4Url; v.controls = true; v.playsInline = true; v.preload = "metadata";
+    v.setAttribute("controlsList", "nodownload noplaybackrate"); v.disablePictureInPicture = true;
+    $("player").appendChild(v);
+    v.addEventListener("loadedmetadata", function () { if (S.videoMax > 5) v.currentTime = S.videoMax - 2; });
+    v.addEventListener("timeupdate", function () {
+      if (v.seeking) return;
+      if (v.currentTime > S.videoMax + 2) { v.currentTime = S.videoMax; return; }
+      if (v.currentTime > S.videoMax) { S.videoMax = v.currentTime; save(); }
+      if (v.duration) setVidProgress(S.videoMax / v.duration * 100);
+    });
+    v.addEventListener("seeking", function () { if (v.currentTime > S.videoMax + 2) v.currentTime = S.videoMax; });
+    v.addEventListener("ratechange", function () { if (v.playbackRate > 1) v.playbackRate = 1; });
+    v.addEventListener("ended", function () { if (S.videoMax >= v.duration - 3) videoDone(); });
+  }
+
+  // ---------- 3-қадам: тест ----------
+  var testBuilt = false, timerId = null;
+  function buildTest() {
+    if (testBuilt) return; testBuilt = true;
+    var byN = {}; BANK.questions.forEach(function (q) { byN[q.n] = q; });
+    var f = $("test-form");
+    S.questions.forEach(function (item, i) {
+      var q = byN[item.n];
+      var div = document.createElement("div"); div.className = "q"; div.id = "q-" + item.n;
+      var html = '<div class="mod">' + (i + 1) + "-савол</div><div class='qt'></div>";
+      div.innerHTML = html; div.querySelector(".qt").textContent = q.q;
+      item.order.forEach(function (orig, k) {
+        var lab = document.createElement("label"); lab.className = "opt";
+        var inp = document.createElement("input"); inp.type = "radio"; inp.name = "q" + item.n; inp.value = orig;
+        if (S.answers[item.n] === orig) inp.checked = true;
+        inp.addEventListener("change", function () { S.answers[item.n] = orig; save(); div.classList.remove("missing"); updateCount(); });
+        var span = document.createElement("span"), l = document.createElement("b"); l.className = "ltr"; l.dataset.k = k;
+        span.appendChild(l); span.appendChild(document.createTextNode(q.o[orig]));
+        lab.appendChild(inp); lab.appendChild(span); div.appendChild(lab);
+      });
+      f.appendChild(div);
+    });
+    updateCount(); applyLang($("test-form"));
+  }
+  function updateCount() {
+    var n = Object.keys(S.answers).length, tot = S.questions.length;
+    $("answered").textContent = tr("Жавоб берилди: ") + n + " / " + tot;
+    $("submit-btn").disabled = (S.step !== "test") || n < tot;
+  }
+  function setLocked(locked) {
+    $("step-test").classList.toggle("locked", locked);
+    Array.prototype.forEach.call($("test-form").querySelectorAll("input"), function (i) { i.disabled = locked; });
+    updateCount();
+  }
+  function startTimer() {
+    if (!C.SECONDS_PER_QUESTION || timerId) return;
+    if (!S.testStartedAt) { S.testStartedAt = Date.now(); save(); }
+    var end = S.testStartedAt + C.SECONDS_PER_QUESTION * S.questions.length * 1000;
+    $("timer").classList.remove("hidden");
+    function tick() {
+      var left = Math.max(0, end - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
+      $("timer").textContent = tr("⏱ Қолган вақт: ") + m + ":" + (s < 10 ? "0" : "") + s;
+      if (left <= 0) { clearInterval(timerId); submit(true); }
+    }
+    tick(); timerId = setInterval(tick, 1000);
+  }
+
+  $("submit-btn").addEventListener("click", function (e) { e.preventDefault(); submit(false); });
+
+  function submit(timeout) {
+    if (S.step !== "test") return;
+    var missing = S.questions.filter(function (q) { return S.answers[q.n] === undefined; });
+    if (missing.length && !timeout) {
+      missing.forEach(function (q) { $("q-" + q.n).classList.add("missing"); });
+      $("test-err").textContent = tr("Барча саволларга жавоб беринг."); return;
+    }
+    $("submit-btn").disabled = true; $("submit-btn").textContent = tr("Юборилмоқда..."); $("test-err").textContent = "";
+    var payload = {
+      user: S.user, lang: LANG, startedAt: S.startedAt, videoDoneAt: S.videoDoneAt || "", timeout: !!timeout,
+      durationSec: S.testStartedAt ? Math.round((Date.now() - S.testStartedAt) / 1000) : "",
+      answers: S.questions.map(function (q) { return [q.n, S.answers[q.n] === undefined ? -1 : S.answers[q.n]]; })
+    };
+    // text/plain — Google Apps Script билан CORS муаммосиз ишлаши учун
+    fetch(C.SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.error || "server");
+        clearInterval(timerId); $("timer").classList.add("hidden");
+        S.step = "done"; S.result = res; save(); render();
+      })
+      .catch(function (err) {
+        $("submit-btn").disabled = false; $("submit-btn").textContent = tr("Қайта юбориш");
+        $("test-err").textContent = String(err.message) === "duplicate"
+          ? tr("Бу телефон рақами орқали тест аввал топширилган.")
+          : tr("Юборишда хато. Интернетни текшириб, қайта уриниб кўринг. Жавобларингиз сақланган.");
+      });
+  }
+
+  // ---------- 4-қадам: натижа ----------
+  function showResult() {
+    var r = S.result, el = $("step-result");
+    var html = "<h2>Тест якунланди</h2><p>Раҳмат, " + esc(S.user.name) + ". Жавобларингиз қабул қилинди.</p>";
+    if (C.SHOW_SCORE && r.score !== undefined) {
+      html += '<div class="result-big ' + (r.passed ? "" : "fail") + '">' + r.percent + "%</div><p>" + "Тўғри жавоблар: " + r.score + " / " + r.total + "</p>";
+      html += "<p><b>" + (r.passed ? "✅ Тестдан ўтдингиз" : "❌ Тестдан ўта олмадингиз") + "</b> (ўтиш бали: " + C.PASS_PERCENT + "%)</p>";
+    }
+    el.innerHTML = html; applyLang(el);
+  }
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+  // ---------- Кўрсатиш ----------
+  function render() {
+    var st = S.step;
+    $("step-reg").classList.toggle("hidden", st !== "reg");
+    $("step-video").classList.toggle("hidden", !(C.VIDEO.enabled && (st === "video" || st === "test")));
+    $("step-test").classList.toggle("hidden", !(st === "video" || st === "test"));
+    $("step-result").classList.toggle("hidden", st !== "done");
+    if (st === "video" || st === "test") {
+      buildTest();
+      if (C.VIDEO.enabled) { initVideo(); if (st === "test") setVidProgress(100); }
+      setLocked(st === "video");
+      if (st === "test") startTimer();
+    }
+    if (st === "done") showResult();
+  }
+  render(); applyLang();
+})();
+</script>
+</body>
+</html>
