@@ -51,7 +51,6 @@
 <div id="timer" class="timer hidden"></div>
 <header>
   <h1>Аҳоли саломатлигини таҳлил қилишда тиббий статистика усулларини қўллаш</h1>
-  <p>Якуний тест: 100 та савол базасидан ҳар бир тингловчига 20 та тасодифий савол</p>
   <div class="lang"><button type="button" data-lang="cyr">Кирилл</button><button type="button" data-lang="lat">Lotin</button></div>
 </header>
 <main>
@@ -68,9 +67,7 @@
       <input id="f-org" required>
       <label for="f-pos">Лавозими</label>
       <input id="f-pos" required>
-      <label for="f-phone">Телефон рақами</label>
-      <input id="f-phone" required inputmode="tel" placeholder="+998 90 123 45 67">
-      <p class="mut">Ҳар бир телефон рақами орқали тест фақат бир марта топширилади.</p>
+      <p class="mut">Тест ҳар бир қурилмадан фақат бир марта топширилади.</p>
       <div id="reg-err" class="err"></div>
       <button type="submit" id="reg-btn">Давом этиш</button>
     </form>
@@ -182,28 +179,40 @@
   C.REGIONS.forEach(function (r) { var o = document.createElement("option"); o.value = r; o.textContent = r; $("f-region").appendChild(o); });
   $("f-region").insertAdjacentHTML("afterbegin", '<option value="" selected disabled>— танланг —</option>');
 
-  function normPhone(p) { var d = String(p).replace(/\D/g, ""); if (d.length === 9) d = "998" + d; return d; }
+  // Қурилма identifikatori: тасодифий ID браузерда (localStorage + cookie) сақланади
+  function getDeviceId() {
+    var k = STORE + "_dev", id = null;
+    try { id = localStorage.getItem(k); } catch (e) {}
+    if (!id) { var m = document.cookie.match(new RegExp("(?:^|; )" + k + "=([^;]+)")); if (m) id = m[1]; }
+    if (!id) {
+      id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+        : "d" + Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
+    try { localStorage.setItem(k, id); } catch (e) {}
+    document.cookie = k + "=" + id + "; max-age=63072000; path=/; SameSite=Lax";
+    return id;
+  }
+  var DEVICE = getDeviceId();
 
   $("reg-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var u = {
       name: $("f-name").value.trim(), region: $("f-region").value, org: $("f-org").value.trim(),
-      position: $("f-pos").value.trim(), phone: normPhone($("f-phone").value)
+      position: $("f-pos").value.trim(), device: DEVICE
     };
     if (!u.name || !u.region || !u.org || !u.position) { $("reg-err").textContent = tr("Барча майдонларни тўлдиринг."); return; }
-    if (!/^998\d{9}$/.test(u.phone)) { $("reg-err").textContent = tr("Телефон рақамини тўғри киритинг (масалан, +998 90 123 45 67)."); return; }
     $("reg-err").textContent = ""; $("reg-btn").disabled = true; $("reg-btn").textContent = tr("Текширилмоқда...");
-    checkPhone(u.phone).then(function (r) {
+    checkDevice(u.device).then(function (r) {
       $("reg-btn").disabled = false; $("reg-btn").textContent = tr("Давом этиш");
-      if (r && r.taken) { $("reg-err").textContent = tr("Бу телефон рақами орқали тест аввал топширилган."); return; }
+      if (r && r.taken) { $("reg-err").textContent = tr("Бу қурилмадан тест аввал топширилган."); return; }
       S = { step: C.VIDEO.enabled ? "video" : "test", user: u, questions: pickQuestions(), answers: {}, startedAt: new Date().toISOString(), videoMax: 0 };
       save(); render();
     });
   });
 
-  function checkPhone(phone) {
+  function checkDevice(device) {
     if (!C.SCRIPT_URL) return Promise.resolve({ taken: false });
-    return fetch(C.SCRIPT_URL + "?action=check&phone=" + encodeURIComponent(phone))
+    return fetch(C.SCRIPT_URL + "?action=check&device=" + encodeURIComponent(device))
       .then(function (r) { return r.json(); })
       .catch(function () { return { taken: false }; }); // тармоқ хатосида тўхтатмаймиз, якуний текширув серверда
   }
@@ -348,7 +357,7 @@
       .catch(function (err) {
         $("submit-btn").disabled = false; $("submit-btn").textContent = tr("Қайта юбориш");
         $("test-err").textContent = String(err.message) === "duplicate"
-          ? tr("Бу телефон рақами орқали тест аввал топширилган.")
+          ? tr("Бу қурилмадан тест аввал топширилган.")
           : tr("Юборишда хато. Интернетни текшириб, қайта уриниб кўринг. Жавобларингиз сақланган.");
       });
   }
