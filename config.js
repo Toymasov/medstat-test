@@ -2,7 +2,7 @@
 // Фақат шу файлни ўзгартирасиз. index.html ва questions.js га тегманг.
 window.SURVEY_CONFIG = {
   // Google Apps Script веб-илова манзили (Deploy қилгандан кейин қўйилади)
-  SCRIPT_URL: "",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbyt2jD9XTlzTftOIFCUSkDNcbHvC5p4uaCkA1mA940KN80axgfMCE1demN764X8L7a8Jg/exec",
 
   // Ҳар бир модулдан нечтадан савол (жами 20). null қилинса — 100 тадан тўлиқ тасодифий.
   PER_MODULE: { 1: 2, 2: 4, 3: 4, 4: 5, 5: 3, 6: 2 },
