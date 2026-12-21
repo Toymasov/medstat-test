@@ -73,7 +73,7 @@
       <input id="f-org" required>
       <label for="f-pos">Лавозими</label>
       <input id="f-pos" required>
-      <p class="mut">Тест ҳар бир қурилмадан фақат бир марта топширилади.</p>
+      <p class="mut">Тест ҳар бир телефон рақамидан ва қурилмадан фақат бир марта топширилади.</p>
       <div id="reg-err" class="err"></div>
       <button type="submit" id="reg-btn">Давом этиш</button>
     </form>
@@ -161,7 +161,7 @@
     document.body.classList.toggle("is-lat", LANG === "lat");
   }
   Array.prototype.forEach.call(document.querySelectorAll(".lang button"), function (b) {
-    b.addEventListener("click", function () { LANG = b.dataset.lang; localStorage.setItem(STORE + "_lang", LANG); applyLang(); });
+    b.addEventListener("click", function () { LANG = b.dataset.lang; localStorage.setItem(STORE + "_lang", LANG); applyLang(); if (typeof testBuilt !== "undefined" && testBuilt) showQ(S.cur || 0); });
   });
 
   // ---------- Ҳолат (саҳифа янгиланса ҳам сақланади) ----------
@@ -208,25 +208,38 @@
   }
   var DEVICE = getDeviceId();
 
+  (function () { // телефон майдони
+    var l = document.createElement("label"); l.htmlFor = "f-phone"; l.textContent = "Телефон рақами";
+    var i = document.createElement("input"); i.id = "f-phone"; i.type = "tel"; i.inputMode = "tel"; i.required = true;
+    i.placeholder = "+998 90 123-45-67"; i.autocomplete = "tel";
+    $("f-pos").after(l, i);
+  })();
   $("reg-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var u = {
       name: $("f-name").value.trim(), region: $("f-region").value, org: $("f-org").value.trim(),
-      position: $("f-pos").value.trim(), device: DEVICE
+      position: $("f-pos").value.trim(), device: DEVICE, phone: normPhone($("f-phone").value)
     };
     if (!u.name || !u.region || !u.org || !u.position) { $("reg-err").textContent = tr("Барча майдонларни тўлдиринг."); return; }
+    if (!u.phone) { $("reg-err").textContent = tr("Телефон рақамини тўлиқ киритинг (масалан, +998 90 123-45-67)."); return; }
     $("reg-err").textContent = ""; $("reg-btn").disabled = true; $("reg-btn").textContent = tr("Текширилмоқда...");
-    checkDevice(u.device).then(function (r) {
+    checkDevice(u.device, u.phone).then(function (r) {
       $("reg-btn").disabled = false; $("reg-btn").textContent = tr("Давом этиш");
-      if (r && r.taken) { $("reg-err").textContent = tr("Бу қурилмадан тест аввал топширилган."); return; }
+      if (r && r.taken) { $("reg-err").textContent = tr("Бу телефон рақами ёки қурилмадан тест аввал топширилган."); return; }
       S = { step: C.VIDEO.enabled ? "video" : "test", user: u, questions: pickQuestions(), answers: {}, startedAt: new Date().toISOString(), videoMax: 0 };
       save(); render();
     });
   });
 
-  function checkDevice(device) {
+  // Телефон: фақат рақамлар, 998XXXXXXXXX кўринишига келтирилади
+  function normPhone(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    if (d.length === 9) d = "998" + d;
+    return /^998\d{9}$/.test(d) ? d : "";
+  }
+  function checkDevice(device, phone) {
     if (!C.SCRIPT_URL) return Promise.resolve({ taken: false });
-    return fetch(C.SCRIPT_URL + "?action=check&device=" + encodeURIComponent(device))
+    return fetch(C.SCRIPT_URL + "?action=check&device=" + encodeURIComponent(device) + "&phone=" + encodeURIComponent(phone || ""))
       .then(function (r) { return r.json(); })
       .catch(function () { return { taken: false }; }); // тармоқ хатосида тўхтатмаймиз, якуний текширув серверда
   }
@@ -370,37 +383,56 @@
       $("timer").textContent = tr("⏱ Қолган вақт: ") + m + ":" + (s < 10 ? "0" : "") + s;
       if (left <= 0) { clearInterval(timerId); submit(true); }
     }
-    tick(); timerId = setInterval(tick, 1000);
+    timerId = setInterval(tick, 1000); tick();
   }
 
   $("submit-btn").addEventListener("click", function (e) { e.preventDefault(); submit(false); });
 
+  var sending = false, retryId = null;
+  function limitSec() { return C.SECONDS_PER_QUESTION ? C.SECONDS_PER_QUESTION * S.questions.length : 0; }
   function submit(timeout) {
-    if (S.step !== "test") return;
+    if (S.step !== "test" || sending) return;
+    if (timeout && !S.timedOut) { S.timedOut = true; save(); }
+    timeout = !!S.timedOut;
+    if (timeout) { // вақт тугади: жавобларни ўзгартириб бўлмайди
+      Array.prototype.forEach.call($("test-form").querySelectorAll("input"), function (i) { i.disabled = true; });
+      ["prev-btn", "next-btn", "skip-btn"].forEach(function (id) { $(id).disabled = true; });
+    }
     var missing = S.questions.filter(function (q) { return S.answers[q.n] === undefined; });
     if (missing.length && !timeout) {
       missing.forEach(function (q) { $("q-" + q.n).classList.add("missing"); });
       $("test-err").textContent = tr("Жавоб берилмаган саволлар сони: ") + missing.length + tr(". Улар қизил рангда белгиланди, биринчисига қайтарилдингиз.");
       showQ(firstMissing()); window.scrollTo(0, $("step-test").offsetTop); return;
     }
+    sending = true; clearTimeout(retryId);
     $("submit-btn").disabled = true; $("submit-btn").textContent = tr("Юборилмоқда..."); $("test-err").textContent = "";
+    var dur = S.testStartedAt ? Math.round((Date.now() - S.testStartedAt) / 1000) : "";
+    if (dur !== "" && limitSec() && dur > limitSec()) dur = limitSec(); // вақт чегарасидан ошиб кетмасин
     var payload = {
-      user: S.user, lang: LANG, startedAt: S.startedAt, videoDoneAt: S.videoDoneAt || "", timeout: !!timeout,
-      durationSec: S.testStartedAt ? Math.round((Date.now() - S.testStartedAt) / 1000) : "",
+      user: S.user, lang: LANG, startedAt: S.startedAt, videoDoneAt: S.videoDoneAt || "", timeout: timeout,
+      durationSec: dur,
       answers: S.questions.map(function (q) { return [q.n, S.answers[q.n] === undefined ? -1 : S.answers[q.n]]; })
     };
     // text/plain — Google Apps Script билан CORS муаммосиз ишлаши учун
     fetch(C.SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!res.ok) throw new Error(res.error || "server");
-        clearInterval(timerId); $("timer").classList.add("hidden");
+        sending = false;
+        if (!res.ok && !(res.error === "duplicate" && res.score !== undefined)) throw new Error(res.error || "server");
+        clearInterval(timerId); clearTimeout(retryId); $("timer").classList.add("hidden");
         S.step = "done"; S.result = res; save(); render();
       })
       .catch(function (err) {
+        sending = false;
+        if (S.timedOut && String(err.message) !== "duplicate") { // вақт тугаган: жавоблар қулфланган, ўзи қайта юборади
+          $("submit-btn").textContent = tr("Юборилмоқда...");
+          $("test-err").textContent = tr("Вақт тугади. Интернет йўқ, жавоблар сақланган ва қайта юборилмоқда...");
+          retryId = setTimeout(function () { submit(true); }, 5000);
+          return;
+        }
         $("submit-btn").disabled = false; $("submit-btn").textContent = tr("Қайта юбориш");
         $("test-err").textContent = String(err.message) === "duplicate"
-          ? tr("Бу қурилмадан тест аввал топширилган.")
+          ? tr("Бу телефон рақами ёки қурилмадан тест аввал топширилган.")
           : tr("Юборишда хато. Интернетни текшириб, қайта уриниб кўринг. Жавобларингиз сақланган.");
       });
   }
@@ -413,7 +445,52 @@
       html += '<div class="result-big ' + (r.passed ? "" : "fail") + '">' + r.percent + "%</div><p>" + "Тўғри жавоблар: " + r.score + " / " + r.total + "</p>";
       html += "<p><b>" + (r.passed ? "✅ Тестдан ўтдингиз" : "❌ Тестдан ўта олмадингиз") + "</b> (ўтиш бали: " + C.PASS_PERCENT + "%)</p>";
     }
-    el.innerHTML = html; applyLang(el);
+    el.innerHTML = html;
+    if (r.review && r.review.length) el.appendChild(buildReview(r));
+    applyLang(el);
+    // тўғри жавоблар кейинроқ очиладиган бўлса — саҳифа очилганда яна бир бор сўралади
+    if (r.review && r.review.some(function (x) { return x.k < 0; }) && !reviewAsked && C.SCRIPT_URL) {
+      reviewAsked = true;
+      fetch(C.SCRIPT_URL + "?action=review&device=" + encodeURIComponent(S.user.device))
+        .then(function (x) { return x.json(); })
+        .then(function (x) {
+          if (x.ok && x.review && x.review.length && x.review.every(function (y) { return y.k >= 0; })) { S.result.review = x.review; save(); showResult(); }
+        }).catch(function () {});
+    }
+  }
+  var reviewAsked = false;
+  // ---------- Натижаларни кўриш: ҳар бир савол бўйича ----------
+  function buildReview(r) {
+    var byN = {}, rv = {};
+    BANK.questions.forEach(function (q) { byN[q.n] = q; });
+    r.review.forEach(function (x) { rv[x.n] = x; });
+    var box = document.createElement("details"); box.style.marginTop = "16px";
+    var sum = document.createElement("summary"); sum.textContent = "Натижаларни кўриш (тўғри ва нотўғри жавоблар)";
+    sum.style.cssText = "cursor:pointer;font-weight:600;color:var(--pri)"; box.appendChild(sum);
+    var hidden = false;
+    S.questions.forEach(function (item, i) {
+      var x = rv[item.n], q = byN[item.n]; if (!x || !q) return;
+      var d = document.createElement("div");
+      d.style.cssText = "margin:12px 0;padding:10px 12px;border-radius:8px;border-left:4px solid " + (x.ok ? "#2e7d32" : "#c62828") + ";background:" + (x.ok ? "#eef7ee" : "#fdeeee");
+      var h = document.createElement("div"); h.style.fontWeight = "600";
+      h.textContent = (i + 1) + ". " + (x.ok ? "✅ " : "❌ ") + q.q; d.appendChild(h);
+      item.order.forEach(function (orig, k) {
+        var o = document.createElement("div"), mine = x.g === orig, right = x.k === orig;
+        o.style.cssText = "margin:4px 0 0 8px;" + (right ? "color:#2e7d32;font-weight:600;" : (mine && !x.ok ? "color:#c62828;text-decoration:line-through;" : ""));
+        var l = document.createElement("b"); l.className = "ltr"; l.dataset.k = k; o.appendChild(l);
+        o.appendChild(document.createTextNode(q.o[orig] + (mine ? "  ← сизнинг жавобингиз" : "") + (right ? "  ✔ тўғри жавоб" : "")));
+        d.appendChild(o);
+      });
+      if (x.g < 0) { var e = document.createElement("div"); e.style.cssText = "margin:4px 0 0 8px;color:#c62828"; e.textContent = "Жавоб берилмаган"; d.appendChild(e); }
+      if (!x.ok && x.k < 0) hidden = true;
+      box.appendChild(d);
+    });
+    if (hidden) {
+      var note = document.createElement("p"); note.className = "mut";
+      note.textContent = "Тўғри жавоблар " + (r.keyAfter || "кейинроқ") + " санасидан кейин шу саҳифада кўрсатилади.";
+      box.insertBefore(note, box.children[1]);
+    }
+    return box;
   }
   function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
@@ -426,7 +503,7 @@
     $("step-result").classList.toggle("hidden", st !== "done");
     if (st === "video" || st === "test") {
       buildTest();
-      if (C.VIDEO.enabled) { initVideo(); if (st === "test") setVidProgress(100); }
+      if (C.VIDEO.enabled) { initVideo(); if (st === "test" && S.videoDoneAt) setVidProgress(100); }
       $("start-test-btn").classList.toggle("hidden", !(C.VIDEO.enabled && !LOCK && st === "video"));
       setLocked(st === "video");
       if (st === "test") startTimer();
