@@ -73,7 +73,7 @@
       <input id="f-org" required>
       <label for="f-pos">Лавозими</label>
       <input id="f-pos" required>
-      <p class="mut">Тест ҳар бир телефон рақамидан ва қурилмадан фақат бир марта топширилади.</p>
+      <p class="mut">Тест ҳар бир қурилмадан фақат бир марта топширилади.</p>
       <div id="reg-err" class="err"></div>
       <button type="submit" id="reg-btn">Давом этиш</button>
     </form>
@@ -208,38 +208,25 @@
   }
   var DEVICE = getDeviceId();
 
-  (function () { // телефон майдони
-    var l = document.createElement("label"); l.htmlFor = "f-phone"; l.textContent = "Телефон рақами";
-    var i = document.createElement("input"); i.id = "f-phone"; i.type = "tel"; i.inputMode = "tel"; i.required = true;
-    i.placeholder = "+998 90 123-45-67"; i.autocomplete = "tel";
-    $("f-pos").after(l, i);
-  })();
   $("reg-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var u = {
       name: $("f-name").value.trim(), region: $("f-region").value, org: $("f-org").value.trim(),
-      position: $("f-pos").value.trim(), device: DEVICE, phone: normPhone($("f-phone").value)
+      position: $("f-pos").value.trim(), device: DEVICE
     };
     if (!u.name || !u.region || !u.org || !u.position) { $("reg-err").textContent = tr("Барча майдонларни тўлдиринг."); return; }
-    if (!u.phone) { $("reg-err").textContent = tr("Телефон рақамини тўлиқ киритинг (масалан, +998 90 123-45-67)."); return; }
     $("reg-err").textContent = ""; $("reg-btn").disabled = true; $("reg-btn").textContent = tr("Текширилмоқда...");
-    checkDevice(u.device, u.phone).then(function (r) {
+    checkDevice(u.device).then(function (r) {
       $("reg-btn").disabled = false; $("reg-btn").textContent = tr("Давом этиш");
-      if (r && r.taken) { $("reg-err").textContent = tr("Бу телефон рақами ёки қурилмадан тест аввал топширилган."); return; }
+      if (r && r.taken) { $("reg-err").textContent = tr("Бу қурилмадан тест аввал топширилган."); return; }
       S = { step: C.VIDEO.enabled ? "video" : "test", user: u, questions: pickQuestions(), answers: {}, startedAt: new Date().toISOString(), videoMax: 0 };
       save(); render();
     });
   });
 
-  // Телефон: фақат рақамлар, 998XXXXXXXXX кўринишига келтирилади
-  function normPhone(v) {
-    var d = String(v || "").replace(/\D/g, "");
-    if (d.length === 9) d = "998" + d;
-    return /^998\d{9}$/.test(d) ? d : "";
-  }
-  function checkDevice(device, phone) {
+  function checkDevice(device) {
     if (!C.SCRIPT_URL) return Promise.resolve({ taken: false });
-    return fetch(C.SCRIPT_URL + "?action=check&device=" + encodeURIComponent(device) + "&phone=" + encodeURIComponent(phone || ""))
+    return fetch(C.SCRIPT_URL + "?action=check&device=" + encodeURIComponent(device))
       .then(function (r) { return r.json(); })
       .catch(function () { return { taken: false }; }); // тармоқ хатосида тўхтатмаймиз, якуний текширув серверда
   }
@@ -432,7 +419,7 @@
         }
         $("submit-btn").disabled = false; $("submit-btn").textContent = tr("Қайта юбориш");
         $("test-err").textContent = String(err.message) === "duplicate"
-          ? tr("Бу телефон рақами ёки қурилмадан тест аввал топширилган.")
+          ? tr("Бу қурилмадан тест аввал топширилган.")
           : tr("Юборишда хато. Интернетни текшириб, қайта уриниб кўринг. Жавобларингиз сақланган.");
       });
   }
