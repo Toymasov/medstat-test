@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="uz-Latn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sertifikat</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f4f4f9; color:#23213f; line-height:1.5; }
+  main { max-width:1000px; margin:0 auto; padding:16px; }
+  img { display:block; width:100%; aspect-ratio:3508/2480; box-shadow:0 2px 14px #0003; background:#fff; }
+  .btns { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 16px; }
+  .btns a { background:#383285; color:#fff; border-radius:8px; padding:11px 20px; font-weight:600; text-decoration:none; }
+  .btns a.alt { background:#fff; color:#383285; box-shadow:inset 0 0 0 1px #383285; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p id="st" aria-live="polite">Sertifikat tayyorlanmoqda...</p>
+  <div id="b" class="btns" hidden><a id="pdf">Yuklab olish (PDF)</a><a id="png" class="alt">Rasm (PNG)</a><a id="chk" class="alt">Haqiqiyligini tekshirish</a></div>
+  <img id="im" alt="Sertifikat" hidden>
+</main>
+<script src="config.js"></script>
+<script src="sertifikat.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, id = new URLSearchParams(location.search).get("id") || "";
+  if (!id) { $("st").textContent = "Havolada sertifikat ID raqami yoʻq."; return; }
+  CERT.get(id).then(function (r) {
+    if (!r.found) { $("st").textContent = "Bunday ID bilan sertifikat topilmadi."; return; }
+    if (!r.valid) { $("st").textContent = "Bu sertifikat bekor qilingan."; return; }
+    $("chk").href = CERT.pageUrl("tekshiruv.html", r.cert.id);
+    return CERT.mount(r.cert, $("im"), $("pdf"), $("png")).then(function () { $("st").hidden = true; $("b").hidden = $("im").hidden = false; });
+  }).catch(function () { $("st").textContent = "Yuklab boʻlmadi. Internetni tekshirib, sahifani yangilang."; });
+})();
+</script>
+</body>
+</html>

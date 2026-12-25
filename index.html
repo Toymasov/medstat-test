@@ -47,6 +47,11 @@
   #qcount { font-weight:600; margin:0 0 6px; }
   .timer { position:sticky; top:0; z-index:5; background:var(--txt); color:#fff; padding:8px 16px; text-align:center; font-weight:600; }
   .result-big { font-size:2.2rem; font-weight:800; color:var(--pri); }
+  .cert-img { display:block; width:100%; aspect-ratio:3508/2480; border:1px solid var(--line); border-radius:8px; background:#fafbfb; margin:12px 0; }
+  .btns { display:flex; flex-wrap:wrap; gap:10px; }
+  a.btn { background:var(--pri); color:#fff; border-radius:8px; padding:12px 22px; font-weight:600; text-decoration:none; }
+  a.btn.alt { background:#fff; color:var(--pri); box-shadow:inset 0 0 0 1px var(--pri); }
+  #name-hint { margin:6px 0 0; }
   .fail { color:var(--err); }
   .lang { max-width:820px; margin:10px auto 0; display:flex; gap:6px; }
   .lang button { background:transparent; border:1px solid rgba(255,255,255,.6); padding:4px 12px; font-size:.85rem; }
@@ -67,6 +72,7 @@
     <form id="reg-form" novalidate>
       <label for="f-name">Фамилия, исм, шарифи</label>
       <input id="f-name" required autocomplete="name">
+      <p id="name-hint" class="mut hidden"></p>
       <label for="f-region">Ҳудуд</label>
       <select id="f-region" required></select>
       <label for="f-org">Тиббиёт муассасаси</label>
@@ -166,6 +172,8 @@
 
   // ---------- Ҳолат (саҳифа янгиланса ҳам сақланади) ----------
   var S = load() || { step: "reg" };
+  // аввалги босқичда (масалан, курс олдидан) бошланган ёки топширилган тест — янгидан бошланади
+  if (C.ROUND_START && S.step !== "reg" && !(new Date(S.startedAt) >= new Date(C.ROUND_START + "T00:00:00+05:00"))) S = { step: "reg" };
   function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
   function save() { localStorage.setItem(STORE, JSON.stringify(S)); }
 
@@ -192,6 +200,15 @@
   // ---------- 1-қадам: рўйхатдан ўтиш ----------
   C.REGIONS.forEach(function (r) { var o = document.createElement("option"); o.value = r; o.textContent = r; $("f-region").appendChild(o); });
   $("f-region").insertAdjacentHTML("afterbegin", '<option value="" selected disabled>— танланг —</option>');
+
+  // Исм сертификатда қандай чиқишини кўрсатиш
+  function certName(s) { return C.CERT.YOZUV === "yangi" ? s.replace(/O[ʻ‘'`’]/g, "Ö").replace(/o[ʻ‘'`’]/g, "ö").replace(/G[ʻ‘'`’]/g, "Ğ").replace(/g[ʻ‘'`’]/g, "ğ").replace(/S[hH]/g, "Ş").replace(/sh/g, "ş").replace(/C[hH]/g, "Ç").replace(/ch/g, "ç") : s; }
+  function nameHint() {
+    var v = $("f-name").value.trim().replace(/\s+/g, " "), on = C.CERT && C.CERT.enabled && v;
+    $("name-hint").classList.toggle("hidden", !on);
+    $("name-hint").innerHTML = on ? esc(tr("Сертификатда шундай ёзилади: ")) + "<b>" + esc(certName(lat(v))) + "</b>" : "";
+  }
+  $("f-name").addEventListener("input", nameHint);
 
   // Қурилма identifikatori: тасодифий ID браузерда (localStorage + cookie) сақланади
   function getDeviceId() {
@@ -407,7 +424,7 @@
         sending = false;
         if (!res.ok && !(res.error === "duplicate" && res.score !== undefined)) throw new Error(res.error || "server");
         clearInterval(timerId); clearTimeout(retryId); $("timer").classList.add("hidden");
-        S.step = "done"; S.result = res; save(); render();
+        S.step = "done"; S.result = res; fresh = true; save(); render();
       })
       .catch(function (err) {
         sending = false;
@@ -432,9 +449,17 @@
       html += '<div class="result-big ' + (r.passed ? "" : "fail") + '">' + r.percent + "%</div><p>" + "Тўғри жавоблар: " + r.score + " / " + r.total + "</p>";
       html += "<p><b>" + (r.passed ? "✅ Тестдан ўтдингиз" : "❌ Тестдан ўта олмадингиз") + "</b> (ўтиш бали: " + C.PASS_PERCENT + "%)</p>";
     }
+    var hasCert = C.CERT && C.CERT.enabled && r.passed;
+    if (hasCert) {
+      html += '<div id="cert-box" class="hidden"><hr><h2>Сертификатингиз</h2><p id="cert-no" class="hidden">Рақами: <b id="cert-num"></b> &nbsp; ID: <b id="cert-id"></b></p>' +
+        '<p id="cert-st" class="status mut">Сертификат тайёрланмоқда...</p><img id="cert-img" class="cert-img hidden" alt="Sertifikat">' +
+        '<div id="cert-btns" class="btns hidden"><a id="cert-pdf" class="btn">Юклаб олиш (PDF)</a><a id="cert-link" class="btn alt" target="_blank" rel="noopener">Доимий ҳавола</a></div>' +
+        '<p class="mut">QR-код сертификатнинг ҳақиқийлигини текшириш саҳифасига олиб боради. Telegram ичида юкланмаса, «Доимий ҳавола»ни браузерда очинг.</p></div>';
+    }
     el.innerHTML = html;
     if (r.review && r.review.length) el.appendChild(buildReview(r));
     applyLang(el);
+    if (hasCert) showCert();
     // тўғри жавоблар кейинроқ очиладиган бўлса — саҳифа очилганда яна бир бор сўралади
     if (r.review && r.review.some(function (x) { return x.k < 0; }) && !reviewAsked && C.SCRIPT_URL) {
       reviewAsked = true;
@@ -445,6 +470,40 @@
         }).catch(function () {});
     }
   }
+  // ---------- Сертификат ----------
+  var fresh = false, certP = null; // fresh — натижа ҳозиргина келди (саҳифа қайта очилмаган)
+  function myCert() {
+    var r = S.result;
+    if (fresh && r.cert) return Promise.resolve(r.cert);
+    // саҳифа қайта очилса: жадвалдаги тузатиш/бекор қилиш ҳисобга олинади; аввал топширганлар ҳам шу йўл билан олади
+    return fetch(C.SCRIPT_URL + "?action=mycert&device=" + encodeURIComponent(S.user.device || DEVICE))
+      .then(function (x) { return x.json(); })
+      .then(function (x) { if (!x.ok) throw new Error(x.error || "server"); if (x.cert) { r.cert = x.cert; save(); } return x.cert; })
+      .catch(function (e) { if (r.cert) return r.cert; throw e; });
+  }
+  function showCert() {
+    var box = $("cert-box"), st = $("cert-st");
+    certP = certP || myCert();
+    box.classList.remove("hidden");
+    certP.then(function (cert) {
+      if (!cert) { box.classList.add("hidden"); return; }
+      if (cert.revoked) { st.textContent = tr("Бу сертификат бекор қилинган."); st.classList.add("fail"); return; }
+      var js = window.CERT ? Promise.resolve() : new Promise(function (ok, no) {
+        var s = document.createElement("script"); s.src = "sertifikat.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s);
+      });
+      return js.then(function () {
+        $("cert-num").textContent = cert.seriya + " № " + cert.raqam; $("cert-id").textContent = cert.id; $("cert-no").classList.remove("hidden");
+        $("cert-link").href = window.CERT.pageUrl("sertifikat.html", cert.id);
+        return window.CERT.mount(cert, $("cert-img"), $("cert-pdf"));
+      }).then(function () {
+        st.classList.add("hidden"); $("cert-img").classList.remove("hidden"); $("cert-btns").classList.remove("hidden");
+      });
+    }).catch(function () {
+      certP = null;
+      st.textContent = tr("Сертификатни юклаб бўлмади. Интернетни текшириб, саҳифани янгиланг. Натижангиз сақланган.");
+    });
+  }
+
   var reviewAsked = false;
   // ---------- Натижаларни кўриш: ҳар бир савол бўйича ----------
   function buildReview(r) {

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="uz-Latn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sertifikat haqiqiyligini tekshirish</title>
+<style>
+  :root { --ink:#23213f; --pri:#383285; --ok:#00793a; --err:#c0191f; --mut:#5a5873; --line:#d9d8e6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f4f4f9; color:var(--ink); line-height:1.5; }
+  header { background:var(--pri); color:#fff; padding:18px 16px; }
+  header div, main { max-width:620px; margin:0 auto; }
+  header p { margin:0; opacity:.85; font-size:.92rem; }
+  h1 { margin:0; font-size:1.25rem; }
+  main { padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .st { font-size:1.3rem; font-weight:700; margin:0 0 6px; }
+  .ok { color:var(--ok); } .bad { color:var(--err); }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; margin:16px 0; }
+  dt { color:var(--mut); } dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+  label { display:block; font-weight:600; margin-bottom:6px; }
+  form div { display:flex; gap:8px; flex-wrap:wrap; }
+  input { flex:1 1 220px; min-width:0; padding:10px 12px; font-size:1rem; border:1px solid #a5a3bf; border-radius:8px; text-transform:uppercase; }
+  button { background:var(--pri); color:#fff; border:0; border-radius:8px; padding:11px 20px; font-size:1rem; font-weight:600; cursor:pointer; }
+  a { color:var(--pri); }
+  .mut { color:var(--mut); font-size:.92rem; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<header><div><h1>Sertifikat haqiqiyligini tekshirish</h1><p>Aholi salomatligini tahlil qilish ilmiy-tadqiqot markazi</p></div></header>
+<main>
+  <section id="out" class="card" aria-live="polite" hidden></section>
+  <form id="f" class="card">
+    <label for="id">Sertifikat ID raqami</label>
+    <div><input id="id" name="id" autocomplete="off" placeholder="XXXX-XXXX-XXXX"><button>Tekshirish</button></div>
+    <p class="mut">ID sertifikatdagi QR-kod ostida yozilgan.</p>
+  </form>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var OY = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+  var out = document.getElementById("out"), inp = document.getElementById("id");
+  // sertifikatdagi yozuv bilan bir xil koʻrsatish
+  function yoz(s) { return (window.SURVEY_CONFIG.CERT || {}).YOZUV === "yangi" ? s.replace(/O[ʻ‘'`’]/g, "Ö").replace(/o[ʻ‘'`’]/g, "ö").replace(/G[ʻ‘'`’]/g, "Ğ").replace(/g[ʻ‘'`’]/g, "ğ").replace(/S[hH]/g, "Ş").replace(/sh/g, "ş").replace(/C[hH]/g, "Ç").replace(/ch/g, "ç") : s; }
+  function sana(v) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ""); return m ? m[1] + "-yil " + (+m[3]) + "-" + OY[m[2] - 1] : v; }
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt; out.appendChild(e); return e; }
+  function show(cls, title, text) { out.hidden = false; out.textContent = ""; el("p", "st " + cls, title); if (text) el("p", "", text); }
+  function check(raw) {
+    var id = String(raw).replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
+    if (id.length !== 12) { show("bad", "ID notoʻgʻri kiritilgan", "ID 12 ta harf va raqamdan iborat boʻladi."); return; }
+    show("", "Tekshirilmoqda...");
+    fetch(window.SURVEY_CONFIG.SCRIPT_URL + "?action=cert&id=" + id).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r.ok) throw new Error(r.error);
+      if (!r.found) { show("bad", "❌ Sertifikat topilmadi", "Bunday ID bilan sertifikat berilmagan. ID toʻgʻri koʻchirilganini tekshiring."); return; }
+      var c = r.cert;
+      if (!r.valid) { show("bad", "⛔ Sertifikat bekor qilingan", "Seriyasi " + c.seriya + " № " + c.raqam + ". Bu sertifikat endi haqiqiy emas."); return; }
+      show("ok", "✅ Sertifikat haqiqiy", "Quyidagi maʼlumotlar qoʻlingizdagi sertifikat bilan bir xil boʻlishi kerak.");
+      var dl = el("dl", "", "");
+      [["Egasi", yoz(c.name)], ["Seriyasi va raqami", c.seriya + " № " + c.raqam], ["Berilgan sana", sana(c.sana)],
+       ["Dastur", yoz("«Aholi salomatligini tahlil qilishda tibbiy statistika usullarini qoʻllash»")], ["ID", c.id]].forEach(function (x) {
+        ["dt", "dd"].forEach(function (t, i) { var e = document.createElement(t); e.textContent = x[i]; dl.appendChild(e); });
+      });
+      var a = el("a", "", "Sertifikat nusxasini koʻrish"); a.href = "sertifikat.html?id=" + encodeURIComponent(c.id);
+    }).catch(function () { show("bad", "Tekshirib boʻlmadi", "Server javob bermadi. Bu sertifikat soxta degani emas: internetni tekshirib, qayta urinib koʻring."); });
+  }
+  document.getElementById("f").addEventListener("submit", function (e) { e.preventDefault(); history.replaceState(null, "", "?id=" + encodeURIComponent(inp.value.trim())); check(inp.value); });
+  var q = new URLSearchParams(location.search).get("id");
+  if (q) { inp.value = q; check(q); }
+})();
+</script>
+</body>
+</html>
